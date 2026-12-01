@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
             if (Sync.configured() && !Sync.loggedIn() && !Store.getB("login_later", false)) SyncUi.loginDialog(this, th, true, this::refreshSettings);
         };
         // 처음 설치했거나 빠진 권한이 있으면 먼저 권한 안내를 보여 주고, 끝나면 로그인 창을 띄운다.
+        Perms.logState(this);
         if (Perms.needGuide(this)) Perms.show(this, th, askLogin);
         else askLogin.run();
     }
@@ -733,6 +734,12 @@ public class MainActivity extends Activity {
             }, t.getYear(), t.getMonthValue() - 1, t.getDayOfMonth()).show();
         }));
         box.addView(hc);
+
+        box.addView(Ui.sectionTitle(this, th, "권한 설정"));
+        LinearLayout pc = Ui.card(this, th);
+        pc.addView(Ui.text(this, "알람이 제때 울리려면 필요한 권한이에요. 빠진 게 있으면 여기서 바로 켜세요.", 13, th.sub, false));
+        pc.addView(Ui.btn(this, th, Perms.allOk(this) ? "권한 확인 (모두 허용됨)" : "권한 설정 열기 (빠진 권한 있음)", !Perms.allOk(this), v -> Perms.show(this, th, null)));
+        box.addView(pc);
 
         box.addView(Ui.sectionTitle(this, th, "알람 진단"));
         LinearLayout dc = Ui.card(this, th);
