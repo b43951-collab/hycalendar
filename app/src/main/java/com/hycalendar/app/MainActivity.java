@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
         }
         else applyWidgetOpen(getIntent());
         versionBackup();
+        final String missedMsg = Alarms.checkMissed(this);   // 재예약보다 먼저: 지난 알람이 울렸는지 확인
         try {
             Sync.init(this, () -> runOnUiThread(() -> {
                 try { Alarms.schedule(this); } catch (Throwable ignored) { }
@@ -111,10 +112,16 @@ public class MainActivity extends Activity {
                 Updater.check(this, (newer, ver, url, err) -> { if (newer && !isFinishing()) Updater.promptAndInstall(this, ver, url); });
             }
         } catch (Throwable ignored) { }
+        if (missedMsg != null) {
+            new AlertDialog.Builder(this).setTitle("알람 확인").setMessage(missedMsg)
+                    .setPositiveButton("알람 진단 보기", (d, w) -> DiagUi.show(this, th))
+                    .setNegativeButton("닫기", null).show();
+        }
         final Runnable askLogin = () -> {
             if (Sync.configured() && !Sync.loggedIn() && !Store.getB("login_later", false)) SyncUi.loginDialog(this, th, true, this::refreshSettings);
         };
         // 처음 설치했거나 빠진 권한이 있으면 먼저 권한 안내를 보여 주고, 끝나면 로그인 창을 띄운다.
+        Perms.logState(this);
         if (Perms.needGuide(this)) Perms.show(this, th, askLogin);
         else askLogin.run();
     }
@@ -590,31 +597,6 @@ public class MainActivity extends Activity {
         }
         box.addView(g);
 
-        box.addView(Ui.sectionTitle(this, th, "사내 부부 / 가족 연결"));
-        box.addView(SyncUi.card(this, th, this::refreshSettings));
-
-        box.addView(Ui.sectionTitle(this, th, "앱 업데이트"));
-        LinearLayout uc = Ui.card(this, th);
-        TextView verTv = Ui.text(this, "현재 버전 v" + Updater.currentName(this) + (Updater.beta() ? "  · 시험 버전 받는 중" : ""), 15, th.fg, true);
-        // 숨은 기능: 버전 글자를 길게 누르면 시험 버전 받기가 켜지고 꺼진다 (개발자용)
-        verTv.setOnLongClickListener(v -> {
-            boolean on = !Updater.beta();
-            Store.putB("beta_upd", on);
-            toast(on ? "시험 버전 받기를 켰어요" : "시험 버전 받기를 껐어요");
-            refreshSettings();
-            return true;
-        });
-        uc.addView(verTv);
-        uc.addView(Ui.btn(this, th, "업데이트 확인", false, v -> {
-            toast("확인 중…");
-            Updater.check(this, (newer, ver, url, err) -> {
-                if (err != null) toast(err);
-                else if (newer) Updater.promptAndInstall(this, ver, url);
-                else toast("최신 버전이에요");
-            });
-        }));
-        box.addView(uc);
-
         box.addView(Ui.sectionTitle(this, th, "보기"));
         LinearLayout vc = Ui.card(this, th);
         vc.addView(Ui.toggle(this, th, "공휴일 표시", Store.getB("holiday", true), on -> { Store.putB("holiday", on); dataChanged(); }));
@@ -699,6 +681,72 @@ public class MainActivity extends Activity {
         bc.addView(note);
         box.addView(bc);
 
+        box.addView(Ui.sectionTitle(this, th, "사내 부부 / 가족 연결"));
+        box.addView(SyncUi.card(this, th, this::refreshSettings));
+
+        box.addView(Ui.sectionTitle(this, th, "앱 업데이트"));
+        LinearLayout uc = Ui.card(this, th);
+        TextView verTv = Ui.text(this, "현재 버전 v" + Updater.currentName(this) + (Updater.beta() ? "  · 시험 버전 받는 중" : ""), 15, th.fg, true);
+        // 숨은 기능: 버전 글자를 길게 누르면 시험 버전 받기가 켜지고 꺼진다 (개발자용)
+        verTv.setOnLongClickListener(v -> {
+            boolean on = !Updater.beta();
+            Store.putB("beta_upd", on);
+            toast(on ? "시험 버전 받기를 켰어요" : "시험 버전 받기를 껐어요");
+            refreshSettings();
+            return true;
+        });
+        uc.addView(verTv);
+        uc.addView(Ui.btn(this, th, "업데이트 확인", false, v -> {
+            toast("확인 중…");
+            Updater.check(this, (newer, ver, url, err) -> {
+                if (err != null) toast(err);
+                else if (newer) Updater.promptAndInstall(this, ver, url);
+                else toast("최신 버전이에요");
+            });
+        }));
+        // 개발자용(시험 버전 받기를 켰거나 관리자 계정): 서버 사용량을 바로 열어 본다
+        if (Updater.beta() || Sync.isAdmin) {
+            uc.addView(Ui.btn(this, th, "Firebase 사용량 보기 (읽기·쓰기·전송량)", false, v ->
+                    openUrl("https://console.firebase.google.com/project/hycalendar-b73ed/firestore/databases/-default-/usage")));
+            uc.addView(Ui.btn(this, th, "GitHub 보기 (빌드·배포·접속 현황)", false, v ->
+                    openUrl("https://github.com/b43951-collab/hycalendar/actions")));
+        }
+        box.addView(uc);
+
+        box.addView(Ui.sectionTitle(this, th, "임시공휴일"));
+        LinearLayout hc = Ui.card(this, th);
+        hc.addView(Ui.text(this, "정부가 임시공휴일을 지정하면 여기서 직접 추가하세요. 상근(평일 근무) 알람과 달력에 바로 반영돼요.", 13, th.sub, false));
+        for (final java.util.Map.Entry<String, String> e : Holidays.custom().entrySet()) {
+            hc.addView(Ui.btn(this, th, e.getKey() + "  " + e.getValue() + "  (눌러서 삭제)", false, v -> {
+                java.util.TreeMap<String, String> m = Holidays.custom();
+                m.remove(e.getKey());
+                Holidays.setCustom(m);
+                afterHolidayChange();
+            }));
+        }
+        hc.addView(Ui.btn(this, th, "임시공휴일 추가", false, v -> {
+            LocalDate t = LocalDate.now();
+            new android.app.DatePickerDialog(this, (dp, y, mo, d) -> {
+                java.util.TreeMap<String, String> m = Holidays.custom();
+                m.put(LocalDate.of(y, mo + 1, d).toString(), "임시공휴일");
+                Holidays.setCustom(m);
+                afterHolidayChange();
+            }, t.getYear(), t.getMonthValue() - 1, t.getDayOfMonth()).show();
+        }));
+        box.addView(hc);
+
+        box.addView(Ui.sectionTitle(this, th, "권한 설정"));
+        LinearLayout pc = Ui.card(this, th);
+        pc.addView(Ui.text(this, "알람이 제때 울리려면 필요한 권한이에요. 빠진 게 있으면 여기서 바로 켜세요.", 13, th.sub, false));
+        pc.addView(Ui.btn(this, th, Perms.allOk(this) ? "권한 확인 (모두 허용됨)" : "권한 설정 열기 (빠진 권한 있음)", !Perms.allOk(this), v -> Perms.show(this, th, null)));
+        box.addView(pc);
+
+        box.addView(Ui.sectionTitle(this, th, "알람 진단"));
+        LinearLayout dc = Ui.card(this, th);
+        dc.addView(Ui.text(this, "알람이 안 울렸다면 먼저 확인해 보세요. 결과를 복사해서 게시판에 올려 주시면 원인을 바로 찾을 수 있어요.", 13, th.sub, false));
+        dc.addView(Ui.btn(this, th, "알람 진단 보기", false, v -> DiagUi.show(this, th)));
+        box.addView(dc);
+
         String ver = "";
         try { ver = getPackageManager().getPackageInfo(getPackageName(), 0).versionName; } catch (Exception ignored) { }
         TextView vt = Ui.text(this, "앱 버전 " + ver, 12, th.sub, false);
@@ -757,5 +805,17 @@ public class MainActivity extends Activity {
         return l;
     }
 
+    private void openUrl(String u) {
+        try { startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(u))); }
+        catch (Throwable e) { toast("열 수 있는 브라우저가 없어요"); }
+    }
+
     private void toast(String s) { Toast.makeText(this, s, Toast.LENGTH_SHORT).show(); }
+
+    private void afterHolidayChange() {
+        try { Alarms.schedule(this); } catch (Throwable ignored) { }
+        try { WidgetBase.updateAll(this); } catch (Throwable ignored) { }
+        if (cal != null) cal.invalidate();
+        showTab(tab);
+    }
 }

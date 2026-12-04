@@ -22,7 +22,7 @@ import java.util.List;
 final class Perms {
     private Perms() {}
 
-    static final int VER = 1;
+    static final int VER = 2;
     private static Runnable rebuild;
 
     static final class Row {
@@ -96,6 +96,18 @@ final class Perms {
         b.fix = () -> open(a, new Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, pkg(a)), new Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
         l.add(b);
 
+        if (Build.VERSION.SDK_INT >= 30) {
+            Row r = new Row();
+            r.title = "사용하지 않는 앱 관리 끄기";
+            r.why = "켜져 있으면 며칠 안 열었을 때 폰이 권한을 자동으로 지워서 알람이 안 울릴 수 있어요. 설정 화면에서 스위치를 꺼 주세요";
+            r.essential = false;
+            boolean wl = false;
+            try { wl = a.getPackageManager().isAutoRevokeWhitelisted(); } catch (Throwable ignored) { }
+            r.ok = wl;
+            r.fix = () -> open(a, new Intent("android.intent.action.AUTO_REVOKE_PERMISSIONS", pkg(a)), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg(a)));
+            l.add(r);
+        }
+
         Row u = new Row();
         u.title = "앱 설치 허용";
         u.why = "앱 안에서 새 버전으로 업데이트하려면 필요해요";
@@ -104,6 +116,19 @@ final class Perms {
         u.fix = () -> open(a, new Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, pkg(a)), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg(a)));
         l.add(u);
         return l;
+    }
+
+    /** 앱을 열 때 권한 상태를 진단 기록에 남긴다 (달라졌을 때만) — 언제 권한이 풀렸는지 찾는 용도 */
+    static void logState(Activity a) {
+        try {
+            StringBuilder sb = new StringBuilder();
+            for (Row r : rows(a)) if (!r.ok) sb.append(sb.length() > 0 ? ", " : "").append(r.title);
+            String now = sb.length() == 0 ? "모두 허용" : "빠진 권한: " + sb;
+            if (!now.equals(Store.getS("perm_last", ""))) {
+                Store.putS("perm_last", now);
+                Alarms.logEv(now);
+            }
+        } catch (Throwable ignored) { }
     }
 
     static boolean allOk(Activity a) {
