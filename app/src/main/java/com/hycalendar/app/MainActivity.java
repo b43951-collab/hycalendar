@@ -625,7 +625,7 @@ public class MainActivity extends Activity {
         mrow.setGravity(Gravity.CENTER_VERTICAL);
         mrow.setPadding(0, dp(8), 0, 0);
         mrow.addView(Ui.text(this, "배우자 근태 색 (눌러서 바꾸기)", 14, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        mrow.addView(mdot);
+        mrow.addView(mdot, new LinearLayout.LayoutParams(dp(34), dp(34)));
         mc2.addView(mrow);
         box.addView(mc2);
 
@@ -638,7 +638,7 @@ public class MainActivity extends Activity {
         brow.setGravity(Gravity.CENTER_VERTICAL);
         brow.setPadding(0, dp(8), 0, 0);
         brow.addView(Ui.text(this, "띠 색 (눌러서 바꾸기)", 14, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        brow.addView(bdot);
+        brow.addView(bdot, new LinearLayout.LayoutParams(dp(34), dp(34)));
         bc2.addView(brow);
         box.addView(bc2);
 
