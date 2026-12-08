@@ -147,7 +147,7 @@ final class Renderer {
                     float ry = y0 + g.dateH + r * g.rowH;
                     boolean lo = isMe ? off : isMate && moff;
                     drawChip(c, p, th, cx + g.cw / 2, ry + (g.rowH - cs) / 2f, cs, g.cw * 0.92f,
-                            ShiftCore.typeFor(grp, date), lo, isMe ? offLabel : moffLabel, 0, o.shape);
+                            ShiftCore.typeFor(grp, date), lo, isMe ? offLabel : moffLabel, 0, o.shape, isMe ? th.orange : mateLeaveColor());
                 }
                 if (save >= 0) c.restoreToCount(save);
             }
@@ -339,16 +339,16 @@ final class Renderer {
                 // 배우자가 근태(종일 휴무)를 등록한 날: 왼쪽에 내 근태/근무(크게), 오른쪽에 배우자 근태(작게)
                 float left = cx + pad, right = cx + cw - pad, mid = cursor + chipH / 2f;
                 float ph = chipH * 0.78f;
-                drawPill(c, p, th, right, mid, ph * 0.8f, (right - left) * 0.46f, LeaveCore.label2(moffLabel), th.mateRing, true);
+                drawPill(c, p, th, right, mid, ph * 0.8f, (right - left) * 0.46f, LeaveCore.label2(moffLabel), 0, true, mateLeaveColor());
                 float sh = chipH;
                 if (leaveOff) {
-                    drawPill(c, p, th, left, mid, ph, (right - left) * 0.54f, LeaveCore.label2(offLabel), th.meRing, false);
+                    drawPill(c, p, th, left, mid, ph, (right - left) * 0.54f, LeaveCore.label2(offLabel), 0, false, th.orange);
                 } else {
                     float mw = Math.min((right - left) * 0.54f, o.shape == 0 ? sh : sh * 1.5f);
-                    drawChip(c, p, th, left + mw / 2f, cursor + (chipH - sh) / 2f, sh, mw, type, false, "", 0, o.shape);
+                    drawChip(c, p, th, left + mw / 2f, cursor + (chipH - sh) / 2f, sh, mw, type, false, "", 0, o.shape, th.orange);
                 }
             } else
-            drawChip(c, p, th, cx + cw / 2, cursor, chipH, cw - 2 * pad, type, leaveOff, rd[1] == 2 ? moffLabel : offLabel, ring, o.shape);
+            drawChip(c, p, th, cx + cw / 2, cursor, chipH, cw - 2 * pad, type, leaveOff, rd[1] == 2 ? moffLabel : offLabel, ring, o.shape, rd[1] == 2 ? mateLeaveColor() : th.orange);
             cursor += chipH + rowGap;
         }
 
@@ -366,7 +366,7 @@ final class Renderer {
         if (o.mode != FOUR) {
             for (Store.Use u : Store.usesOn(date, 1)) {
                 LeaveCore.Type t = LeaveCore.type(u.key);
-                if (t != null && !t.off) { Line ln = new Line("배)" + t.label.replace(" ", ""), th.orange); ln.fit = true; items.add(ln); }
+                if (t != null && !t.off) { Line ln = new Line("배)" + t.label.replace(" ", ""), mateLeaveColor()); ln.fit = true; items.add(ln); }
             }
         }
         for (Memos.Memo mm : Memos.forDate(date)) {
@@ -407,16 +407,18 @@ final class Renderer {
         }
     }
 
+    static int mateLeaveColor() { return Store.getI("mate_leave", 0xFF7E57C2); }
+
     /** 두 글자 근태 알약. 왼쪽 정렬(alignRight=false) 또는 오른쪽 정렬. ring은 테두리 색(구분용) */
     private static void drawPill(Canvas c, Paint p, Theme th, float edge, float cy, float ph, float maxW,
-                                 String label, int ring, boolean alignRight) {
+                                 String label, int ring, boolean alignRight, int fill) {
         float pw = Math.min(maxW, ph * 1.55f);
         float l = alignRight ? edge - pw : edge;
         RectF rc = new RectF(l, cy - ph / 2, l + pw, cy + ph / 2);
         p.setStyle(Paint.Style.FILL);
         p.setTypeface(Typeface.DEFAULT_BOLD);
         p.setTextAlign(Paint.Align.CENTER);
-        p.setColor(th.orange);
+        p.setColor(fill);
         c.drawRoundRect(rc, ph / 2, ph / 2, p);
         p.setColor(0xFFFFFFFF);
         float sz = ph * 0.56f;
@@ -435,7 +437,7 @@ final class Renderer {
     }
 
     private static void drawChip(Canvas c, Paint p, Theme th, float mx, float top, float h, float maxW,
-                                 char type, boolean leaveOff, String offLabel, int ring, int shape) {
+                                 char type, boolean leaveOff, String offLabel, int ring, int shape, int leaveFill) {
         p.setStyle(Paint.Style.FILL);
         p.setTextAlign(Paint.Align.CENTER);
         p.setTypeface(Typeface.DEFAULT_BOLD);
@@ -444,7 +446,7 @@ final class Renderer {
             // 휴가 알약
             float pw = Math.min(maxW, h * (offLabel.length() > 2 ? 2.5f : 1.9f)), ph = h * 0.82f;
             RectF r = new RectF(mx - pw / 2, cy - ph / 2, mx + pw / 2, cy + ph / 2);
-            p.setColor(th.orange);
+            p.setColor(leaveFill);
             c.drawRoundRect(r, ph / 2, ph / 2, p);
             p.setColor(0xFFFFFFFF);
             float sz = ph * 0.58f;
@@ -470,7 +472,7 @@ final class Renderer {
             p.setTextSize(h * 0.58f);
             c.drawText(String.valueOf(type), mx, cy + h * 0.2f, p);
         }
-        if (ring != 0 && (leaveOff || (type != 'N' && type != 'X'))) {
+        if (ring != 0 && !leaveOff && type != 'N' && type != 'X') {
             p.setStyle(Paint.Style.STROKE);
             p.setStrokeWidth(Math.max(2f, h * 0.09f));
             p.setColor(ring);
