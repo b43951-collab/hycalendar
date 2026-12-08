@@ -516,6 +516,15 @@ public class MainActivity extends Activity {
             et.setGravity(Gravity.END);
             LinearLayout.LayoutParams ep = new LinearLayout.LayoutParams(dp(70), ViewGroup.LayoutParams.WRAP_CONTENT);
             ep.setMargins(0, 0, dp(6), 0);
+            if (who != 0) {
+                // 배우자 근태는 볼 수만 있고 고칠 수 없다
+                row.addView(Ui.text(this, "발생 " + fmt(grant), 13, th.sub, false));
+                pc.addView(row);
+                View dv0 = new View(this);
+                dv0.setBackgroundColor(th.line);
+                pc.addView(dv0, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
+                continue;
+            }
             row.addView(Ui.text(this, "발생", 12, th.sub, false), new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             row.addView(et, ep);
             TextView sb = Ui.btn(this, th, "저장", true, v -> {
@@ -534,7 +543,7 @@ public class MainActivity extends Activity {
             pc.addView(dv, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 1));
         }
         box.addView(pc);
-        TextView note = Ui.text(this, "입력칸은 그해 '발생' 개수(고정)이고, 잔여 = 발생 − 사용으로 자동 계산돼요.\n연차 기간은 전년 12.18~금년 12.17, 그 외 1.1~12.31 기준 · 1개=8시간 (0.5 오전/오후, 0.25 2시간, 0.125 1시간)", 11, th.sub, false);
+        TextView note = Ui.text(this, "입력칸은 그해 '발생' 개수(고정)이고, 잔여 = 발생 − 사용으로 자동 계산돼요. 연중 6·야간케어 6·교대케어 4가 기본값이고, 직접 입력하면 그 값이 우선해요.\n야간케어는 반기(상·하)마다 3개, 교대케어는 반기마다 2개까지만 쓸 수 있고, 잔여가 0이면 더 등록할 수 없어요. 배우자 근태는 볼 수만 있어요.\n연차 기간은 전년 12.18~금년 12.17, 그 외 1.1~12.31 기준 · 1개=8시간 (0.5 오전/오후, 0.25 2시간, 0.125 1시간)", 11, th.sub, false);
         note.setPadding(dp(6), 0, dp(6), dp(8));
         box.addView(note);
 
@@ -554,10 +563,12 @@ public class MainActivity extends Activity {
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
             row.addView(Ui.text(this, u.date.getMonthValue() + "/" + u.date.getDayOfMonth() + "  " + t.label, 13, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-            TextView del = Ui.text(this, "삭제", 12, th.sub, false);
-            del.setPadding(dp(10), dp(6), dp(10), dp(6));
-            del.setOnClickListener(v -> { Store.removeUse(u.id); dataChanged(); });
-            row.addView(del);
+            if (who == 0) {
+                TextView del = Ui.text(this, "삭제", 12, th.sub, false);
+                del.setPadding(dp(10), dp(6), dp(10), dp(6));
+                del.setOnClickListener(v -> { Store.removeUse(u.id); dataChanged(); });
+                row.addView(del);
+            }
             hc.addView(row);
         }
         if (!any) hc.addView(Ui.text(this, "사용 내역이 없어요. 달력에서 날짜를 눌러 등록하세요.", 12, th.sub, false));
@@ -604,6 +615,32 @@ public class MainActivity extends Activity {
         vc.addView(Ui.toggle(this, th, "날짜 구분선", Store.getB("lines", true), on -> { Store.putB("lines", on); dataChanged(); }));
         vc.addView(Ui.toggle(this, th, "월요일부터 시작", Store.getB("monstart", false), on -> { Store.putB("monstart", on); dataChanged(); }));
         box.addView(vc);
+
+        box.addView(Ui.sectionTitle(this, th, "배우자 근태 색"));
+        LinearLayout mc2 = Ui.card(this, th);
+        mc2.addView(Ui.text(this, "달력에서 배우자가 쓴 근태(연차·케어 등)를 이 색으로 표시해요. 내 근태는 기존 색 그대로예요.", 13, th.sub, false));
+        final ColorUi.Dot mdot = ColorUi.dot(this, th, Renderer.mateLeaveColor(), false);
+        mdot.setOnClickListener(v -> ColorUi.pick(this, th, Renderer.mateLeaveColor(), false, c -> { Store.putI("mate_leave", c); mdot.set(c); dataChanged(); }));
+        LinearLayout mrow = new LinearLayout(this);
+        mrow.setGravity(Gravity.CENTER_VERTICAL);
+        mrow.setPadding(0, dp(8), 0, 0);
+        mrow.addView(Ui.text(this, "배우자 근태 색 (눌러서 바꾸기)", 14, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        mrow.addView(mdot, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        mc2.addView(mrow);
+        box.addView(mc2);
+
+        box.addView(Ui.sectionTitle(this, th, "기간 메모 띠 색"));
+        LinearLayout bc2 = Ui.card(this, th);
+        bc2.addView(Ui.text(this, "이틀 이상 이어지는 메모는 시작일부터 종료일까지 띠로 이어서 보여요. 메모에 배경색을 따로 정했다면 그 색이 우선이에요.", 13, th.sub, false));
+        final ColorUi.Dot bdot = ColorUi.dot(this, th, Renderer.bandColor(), false);
+        bdot.setOnClickListener(v -> ColorUi.pick(this, th, Renderer.bandColor(), false, c -> { Store.putI("band_color", c); bdot.set(c); dataChanged(); }));
+        LinearLayout brow = new LinearLayout(this);
+        brow.setGravity(Gravity.CENTER_VERTICAL);
+        brow.setPadding(0, dp(8), 0, 0);
+        brow.addView(Ui.text(this, "띠 색 (눌러서 바꾸기)", 14, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        brow.addView(bdot, new LinearLayout.LayoutParams(dp(34), dp(34)));
+        bc2.addView(brow);
+        box.addView(bc2);
 
         box.addView(Ui.sectionTitle(this, th, "테마"));
         LinearLayout tc = Ui.card(this, th);

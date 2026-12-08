@@ -321,7 +321,7 @@ final class DayUi {
                     LeaveCore.Type t = LeaveCore.type(u.key);
                     LinearLayout row = new LinearLayout(act);
                     row.setGravity(Gravity.CENTER_VERTICAL);
-                    row.addView(Ui.text(act, t == null ? u.key : t.label, 16, th.orange, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+                    row.addView(Ui.text(act, t == null ? u.key : t.label, 16, wf == 0 ? th.orange : Renderer.mateLeaveColor(), true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
                     if (wf == 0) row.addView(Ui.btn(act, th, "삭제", false, v -> {
                         Store.removeUse(u.id);
                         toast("취소했어요. 잔여가 복원됐어요");
@@ -347,6 +347,11 @@ final class DayUi {
                         final LeaveCore.Type t = ok.get(j);
                         TextView bt = Ui.btn(act, th, t.label, false, v -> {
                             for (String k : Store.useKeysOn(day, wf)) if (k.equals(t.key)) { toast("이미 등록돼 있어요"); return; }
+                            String block = Store.useBlockReason(day, t, wf);
+                            if (block != null) {
+                                new android.app.AlertDialog.Builder(act).setTitle("등록할 수 없어요").setMessage(block).setPositiveButton("확인", null).show();
+                                return;
+                            }
                             double nb = Store.addUse(day, t, wf, leaveShare);
                             if (Double.isNaN(nb)) {
                                 if (t.pool != null) toast(LeaveCore.START + "년 이전 기간은 차감 없이 기록만 해요");

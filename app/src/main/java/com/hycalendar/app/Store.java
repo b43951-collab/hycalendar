@@ -136,7 +136,62 @@ final class Store {
     }
 
     private static String balKey(String pool, int y, int who) { return (who == 0 ? "bal_" : "mbal_") + pool + "_" + y; }
-    static double bal(String pool, int y, int who) { return sp.getFloat(balKey(pool, y, who), 0f); }
+    /** 입력해 둔 값이 있으면 그 값(사용자 입력 우선), 없으면 기본 발생 개수 */
+    static double bal(String pool, int y, int who) {
+        String k = balKey(pool, y, who);
+        if (sp.contains(k)) return sp.getFloat(k, 0f);
+        return defaultGrant(pool);
+    }
+
+    static double defaultGrant(String pool) {
+        switch (pool) {
+            case "jj": return 6;
+            case "nc": return 6;
+            case "sc": return 4;
+            default: return 0;
+        }
+    }
+
+    /** 반기당 사용 한도: 야간케어 3개, 교대케어 2개 (상반기 1~6월, 하반기 7~12월). 없으면 -1 */
+    static double halfLimit(String pool) {
+        if ("nc".equals(pool)) return 3;
+        if ("sc".equals(pool)) return 2;
+        return -1;
+    }
+
+    private static synchronized double usedInHalf(String pool, int y, boolean firstHalf, int who) {
+        double sum = 0;
+        for (Use u : loadUses()) {
+            LeaveCore.Type t = LeaveCore.type(u.key);
+            if (u.who != who || t == null || !pool.equals(t.pool) || u.date.getYear() != y) continue;
+            if ((u.date.getMonthValue() <= 6) == firstHalf) sum += t.amt;
+        }
+        return sum;
+    }
+
+    /** 등록하면 안 되는 사유(반기 한도 초과·잔여 부족). 등록해도 되면 null. 2026년 이전 기간은 기록만 하므로 제한하지 않는다 */
+    static synchronized String useBlockReason(LocalDate d, LeaveCore.Type t, int who) {
+        if (t == null || t.pool == null) return null;
+        int py = LeaveCore.pyear(t.pool, d);
+        if (py < LeaveCore.START) return null;
+        double lim = halfLimit(t.pool);
+        if (lim > 0) {
+            boolean first = d.getMonthValue() <= 6;
+            double used = usedInHalf(t.pool, d.getYear(), first, who);
+            if (used + t.amt > lim + 1e-9) {
+                return (first ? "상반기 " : "하반기 ") + LeaveCore.poolName(t.pool) + "를 이미 모두 사용했어요 (" + fmtN(used) + "/" + fmtN(lim) + "). 더 등록할 수 없어요.";
+            }
+        }
+        double rem = remain(t.pool, py, who);
+        if (rem - t.amt < -1e-9) {
+            String nm = LeaveCore.poolName(t.pool);
+            if (bal(t.pool, py, who) <= 0) return nm + " 발생 개수가 없어요. 근태 탭에서 '발생' 개수를 먼저 입력해 주세요.";
+            return nm + " 잔여가 부족해요 (잔여 " + fmtN(rem) + "). 등록할 수 없어요.";
+        }
+        return null;
+    }
+
+    private static String fmtN(double v) { return v == Math.floor(v) ? String.valueOf((long) v) : String.valueOf(v); }
     /** 잔여 = 발생(입력값) - 사용 */
     static double remain(String pool, int y, int who) { return bal(pool, y, who) - used(pool, y, who); }
     static void setBal(String pool, int y, int who, double v) {
