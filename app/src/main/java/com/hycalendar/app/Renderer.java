@@ -20,6 +20,7 @@ final class Renderer {
 
     static final class Grid {
         float hdr, cw, ch; int rows, offset; YearMonth ym; boolean monStart;
+        float[] mTop; float lineH;   // 주(행)별 메모 영역 시작 y, 메모 한 줄 높이 (기간 메모 띠 위치용)
 
         LocalDate dateAt(int row, int col) { return ym.atDay(1).plusDays((long) row * 7 + col - offset); }
 
@@ -40,6 +41,7 @@ final class Renderer {
         g.cw = w / 7f;
         g.hdr = Math.min(h * 0.055f, g.cw * 0.42f);
         g.ch = (h - g.hdr) / g.rows;
+        g.mTop = new float[g.rows];
         return g;
     }
 
@@ -193,6 +195,9 @@ final class Renderer {
 
         LocalDate today = LocalDate.now();
         for (int r = 0; r < g.rows; r++) {
+            List<Seg> segs = (o.showMemo && o.mode != FOUR) ? weekSegs(g, r) : new ArrayList<Seg>();
+            int lanes = 0;
+            for (Seg sg : segs) lanes = Math.max(lanes, sg.lane + 1);
             for (int col = 0; col < 7; col++) {
                 LocalDate date = g.dateAt(r, col);
                 boolean inMonth = date.getMonthValue() == ym.getMonthValue();
@@ -206,9 +211,10 @@ final class Renderer {
                     }
                     save = c.saveLayerAlpha(cx, cy, cx + g.cw, cy + g.ch, 85);
                 }
-                drawCell(c, p, o, th, g, date, cx, cy, date.equals(today));
+                drawCell(c, p, o, th, g, date, cx, cy, date.equals(today), r, lanes);
                 if (save >= 0) c.restoreToCount(save);
             }
+            drawBands(c, p, o, th, g, r, segs);
         }
 
         if (o.lines && !o.widgetStyle) {
@@ -237,7 +243,7 @@ final class Renderer {
         }
     }
 
-    private static void drawCell(Canvas c, Paint p, Opts o, Theme th, Grid g, LocalDate date, float cx, float cy, boolean isToday) {
+    private static void drawCell(Canvas c, Paint p, Opts o, Theme th, Grid g, LocalDate date, float cx, float cy, boolean isToday, int row, int lanes) {
         float cw = g.cw, ch = g.ch, pad = cw * 0.07f;
         boolean ws = o.widgetStyle;
         String hol = o.holiday ? Holidays.name(date) : "";
@@ -319,7 +325,7 @@ final class Renderer {
 
         float memoSz = cw * 0.165f * o.memoSize;
         float lineH = memoSz * 1.22f;
-        float reserve = (o.showMemo && o.mode != FOUR) ? lineH * 2 : 0f;
+        float reserve = (o.showMemo && o.mode != FOUR) ? lineH * (2 + lanes) : 0f;
         float rowGap = cw * 0.02f;
         float[] hs = new float[rowsDef.size()];
         float total = 0;
@@ -354,6 +360,9 @@ final class Renderer {
 
         if (!o.showMemo) return;
         cursor += o.gapSM * cw * 0.5f;
+        g.mTop[row] = cursor;
+        g.lineH = lineH;
+        cursor += lanes * lineH;   // 기간 메모 띠가 차지하는 줄만큼 아래로
         float remaining = bottom - cursor;
         int maxLines = (int) Math.floor(remaining / lineH);
         if (maxLines <= 0) return;
@@ -370,6 +379,7 @@ final class Renderer {
             }
         }
         for (Memos.Memo mm : Memos.forDate(date)) {
+            if (isBand(mm)) continue;   // 이틀 이상 메모는 띠로 그린다
             int col = mm.color != 0 ? mm.color : th.fg;
             for (String s : mm.text.split("\n")) if (!s.trim().isEmpty()) items.add(new Line(s.trim(), col, mm.bg));
         }
@@ -404,6 +414,78 @@ final class Renderer {
             p.setTextSize(memoSz * scs.get(i));
             c.drawText(s, tx, cursor + (i + 1) * lineH - memoSz * 0.25f, p);
             p.setTextSize(memoSz);
+        }
+    }
+
+    /** 이틀 이상 이어지는 일반 메모는 날짜마다 글을 넣지 않고 시작~종료를 잇는 띠로 그린다 */
+    static boolean isBand(Memos.Memo m) { return !m.repeats() && m.end != null && m.end.isAfter(m.start); }
+
+    static int bandColor() { return Store.getI("band_color", 0xFFFFA57F); }
+
+    private static final class Seg { Memos.Memo m; int a, b, lane; boolean sHere, eHere; }
+
+    /** 한 주(행)에 걸친 기간 메모를 칸 위치와 줄(lane)로 배치한다 */
+    private static List<Seg> weekSegs(Grid g, int r) {
+        List<Seg> out = new ArrayList<>();
+        LocalDate d0 = g.dateAt(r, 0), d6 = g.dateAt(r, 6);
+        List<Memos.Memo> ms = new ArrayList<>();
+        for (Memos.Memo m : Memos.all()) if (isBand(m) && !m.end.isBefore(d0) && !m.start.isAfter(d6)) ms.add(m);
+        java.util.Collections.sort(ms, (x, y) -> {
+            int c0 = x.start.compareTo(y.start);
+            if (c0 != 0) return c0;
+            int c1 = y.end.compareTo(x.end);
+            return c1 != 0 ? c1 : x.id.compareTo(y.id);
+        });
+        int[] laneEnd = new int[16];
+        java.util.Arrays.fill(laneEnd, -1);
+        for (Memos.Memo m : ms) {
+            Seg sg = new Seg();
+            sg.m = m;
+            LocalDate sd = m.start.isBefore(d0) ? d0 : m.start, ed = m.end.isAfter(d6) ? d6 : m.end;
+            sg.a = (int) java.time.temporal.ChronoUnit.DAYS.between(d0, sd);
+            sg.b = (int) java.time.temporal.ChronoUnit.DAYS.between(d0, ed);
+            sg.sHere = !m.start.isBefore(d0);
+            sg.eHere = !m.end.isAfter(d6);
+            int lane = 0;
+            while (lane < laneEnd.length - 1 && laneEnd[lane] >= sg.a) lane++;
+            laneEnd[lane] = sg.b;
+            sg.lane = lane;
+            out.add(sg);
+        }
+        return out;
+    }
+
+    private static void drawBands(Canvas c, Paint p, Opts o, Theme th, Grid g, int r, List<Seg> segs) {
+        if (segs.isEmpty()) return;
+        float cw = g.cw, pad = cw * 0.07f;
+        float memoSz = cw * 0.165f * o.memoSize;
+        float lineH = g.lineH > 0 ? g.lineH : memoSz * 1.22f;
+        float top0 = g.mTop[r];
+        for (Seg sg : segs) {
+            int fill = sg.m.bg != 0 ? sg.m.bg : bandColor();
+            float y = top0 + sg.lane * lineH;
+            float l = sg.a * cw + (sg.sHere ? pad * 0.4f : 0f);
+            float rr = (sg.b + 1) * cw - (sg.eHere ? pad * 0.4f : 0f);
+            float yy0 = y + lineH * 0.06f, yy1 = y + lineH * 0.94f;
+            if (yy1 > g.hdr + (r + 1) * g.ch) continue;   // 칸 밖으로 넘치면 그리지 않는다
+            RectF rc = new RectF(l, yy0, rr, yy1);
+            p.setStyle(Paint.Style.FILL);
+            p.setColor(fill);
+            float rad = lineH * 0.18f;
+            c.drawRoundRect(rc, rad, rad, p);
+            // 둥근 모서리는 실제 시작·끝 쪽에만, 다음 주로 이어지는 쪽은 각지게
+            if (!sg.sHere) c.drawRect(l, yy0, l + rad * 2, yy1, p);
+            if (!sg.eHere) c.drawRect(rr - rad * 2, yy0, rr, yy1, p);
+            // 글자: 이 주에서 띠가 시작되는 칸 왼쪽에, 띠 폭 안에서만
+            String t = sg.m.text.replace("\n", " ").trim();
+            if (t.isEmpty()) continue;
+            p.setTypeface(Typeface.DEFAULT);
+            p.setTextAlign(Paint.Align.LEFT);
+            p.setTextSize(memoSz);
+            p.setColor(sg.m.color != 0 ? sg.m.color : Theme.onColor(fill));
+            float maxW = rr - l - pad * 0.8f;
+            String tt = cut(p, t, maxW);
+            c.drawText(tt, l + pad * 0.5f, y + lineH - memoSz * 0.25f, p);
         }
     }
 

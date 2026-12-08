@@ -629,6 +629,19 @@ public class MainActivity extends Activity {
         mc2.addView(mrow);
         box.addView(mc2);
 
+        box.addView(Ui.sectionTitle(this, th, "기간 메모 띠 색"));
+        LinearLayout bc2 = Ui.card(this, th);
+        bc2.addView(Ui.text(this, "이틀 이상 이어지는 메모는 시작일부터 종료일까지 띠로 이어서 보여요. 메모에 배경색을 따로 정했다면 그 색이 우선이에요.", 13, th.sub, false));
+        final ColorUi.Dot bdot = ColorUi.dot(this, th, Renderer.bandColor(), false);
+        bdot.setOnClickListener(v -> ColorUi.pick(this, th, Renderer.bandColor(), false, c -> { Store.putI("band_color", c); bdot.set(c); dataChanged(); }));
+        LinearLayout brow = new LinearLayout(this);
+        brow.setGravity(Gravity.CENTER_VERTICAL);
+        brow.setPadding(0, dp(8), 0, 0);
+        brow.addView(Ui.text(this, "띠 색 (눌러서 바꾸기)", 14, th.fg, false), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        brow.addView(bdot);
+        bc2.addView(brow);
+        box.addView(bc2);
+
         box.addView(Ui.sectionTitle(this, th, "테마"));
         LinearLayout tc = Ui.card(this, th);
         for (int i = 0; i < Theme.NAMES.length; i += 3) {
