@@ -418,14 +418,20 @@ public class Alarms extends BroadcastReceiver {
         if (ACTION_RING.equals(a)) {
             ring(c, i);
             schedule(c);   // 울릴 때마다 앞으로 21일 치를 다시 채워서, 앱을 오래 안 열어도 알람이 끊기지 않게 한다
+            if ("alarm".equals(i.getStringExtra("kind")))
+                PermissionWatch.afterBroadcast(this, c, "알람 울림");
         } else if (ACTION_STOP.equals(a)) {
             stop(c, i);
         } else if (Intent.ACTION_LOCKED_BOOT_COMPLETED.equals(a)) {
             schedule(c);   // 재부팅 직후 잠금을 풀기 전에도 알람부터 다시 건다 (위젯은 건드리지 않는다)
+            PermissionWatch.afterBroadcast(this, c, "부팅 직후·잠금 해제 전");
         } else {
             // 부팅·앱 업데이트·시간 변경 시 다시 예약
             schedule(c);
             try { WidgetBase.updateAll(c); } catch (Throwable ignored) { }
+            if (Intent.ACTION_BOOT_COMPLETED.equals(a)) PermissionWatch.afterBroadcast(this, c, "부팅 후·잠금 해제");
+            else if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(a)) PermissionWatch.afterBroadcast(this, c, "앱 업데이트");
+            else PermissionWatch.afterBroadcast(this, c, "시각·시간대 변경");
         }
     }
 

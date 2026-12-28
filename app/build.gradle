@@ -10,8 +10,8 @@ android {
         applicationId 'com.hycalendar.app'
         minSdk 26
         targetSdk 34
-        versionCode 63
-        versionName '0.9.49'
+        versionCode 64
+        versionName '0.9.50'
     }
 
     signingConfigs {
@@ -41,9 +41,17 @@ if (file('google-services.json').exists()) {
 }
 
 dependencies {
+    testImplementation 'junit:junit:4.13.2'
     implementation platform('com.google.firebase:firebase-bom:33.5.1')
     implementation 'androidx.core:core:1.13.1'
     implementation 'com.google.firebase:firebase-auth'
     implementation 'com.google.firebase:firebase-firestore'
     implementation 'com.google.firebase:firebase-crashlytics'
+}
+
+// 시험 APK 게시 전에 권한 변경 기록과 안내 조건을 확인한다.
+if (System.getenv('GITHUB_REF') == 'refs/heads/beta') {
+    tasks.matching { it.name == 'assembleDebug' }.configureEach {
+        dependsOn 'testDebugUnitTest'
+    }
 }

@@ -1,15 +1,12 @@
 package com.hycalendar.app;
 
 import android.app.Activity;
-import android.app.AlarmManager;
 import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.media.AudioManager;
 import android.os.Build;
-import android.os.PowerManager;
-import android.provider.Settings;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -51,18 +48,12 @@ final class DiagUi {
         sb.append("마지막으로 울린 때: ").append(last > 0 ? f.format(new Date(last)) : "기록 없음").append("\n\n");
 
         sb.append("[권한·기기 설정]\n");
-        try {
-            for (Perms.Row r : Perms.rows(a)) sb.append(r.ok ? "✔ " : "✖ ").append(r.title).append("\n");
-        } catch (Throwable ignored) { }
-        try {
-            AlarmManager am = (AlarmManager) a.getSystemService(Context.ALARM_SERVICE);
-            if (Build.VERSION.SDK_INT >= 31 && am != null) sb.append(am.canScheduleExactAlarms() ? "✔ " : "✖ ").append("정확한 알람\n");
-        } catch (Throwable ignored) { }
-        try {
-            PowerManager pm = (PowerManager) a.getSystemService(Context.POWER_SERVICE);
-            if (pm != null) sb.append(pm.isIgnoringBatteryOptimizations(a.getPackageName()) ? "✔ " : "✖ ").append("배터리 사용 제한 없음\n");
-        } catch (Throwable ignored) { }
-        try { sb.append(Settings.canDrawOverlays(a) ? "✔ " : "✖ ").append("다른 앱 위에 표시\n"); } catch (Throwable ignored) { }
+        for (PermissionCheck check : PermissionCheck.values()) {
+            if (!check.supported()) continue;
+            Boolean ok = check.read(a);
+            sb.append(ok == null ? "? " : ok ? "✔ " : "✖ ").append(check.title)
+                    .append(ok == null ? " (확인 불가)" : "").append("\n");
+        }
         try {
             AudioManager au = (AudioManager) a.getSystemService(Context.AUDIO_SERVICE);
             if (au != null) {
@@ -71,7 +62,8 @@ final class DiagUi {
             }
         } catch (Throwable ignored) { }
 
-        sb.append("\n[최근 기록]\n");
+        PermissionWatch.appendReport(a, sb);
+        sb.append("\n[최근 기록 · 알람]\n");
         try {
             JSONArray log = new JSONArray(Store.getS("diag_log", "[]"));
             if (log.length() == 0) sb.append("아직 없어요\n");
