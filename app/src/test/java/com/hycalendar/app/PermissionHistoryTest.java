@@ -1,5 +1,6 @@
 package com.hycalendar.app;
 
+import android.media.AudioManager;
 import org.junit.Test;
 
 import java.util.HashMap;
@@ -41,11 +42,31 @@ public class PermissionHistoryTest {
         assertEquals(history, PermissionHistory.prepend(history, null));
     }
 
+    @Test public void callDefersOnlyOverlayEvenWhenQuietIsOff() {
+        for (int mode : new int[]{AudioManager.MODE_RINGTONE, AudioManager.MODE_IN_CALL,
+                AudioManager.MODE_IN_COMMUNICATION, AudioManager.MODE_CALL_SCREENING}) {
+            for (PermissionCheck check : PermissionCheck.values()) {
+                assertEquals(check == OVERLAY, Perms.skipGuide(check, false, true, mode));
+                assertFalse(Perms.skipGuide(check, false, false, mode));
+                assertFalse(Perms.skipGuide(check, true, false, mode));
+            }
+        }
+    }
+
+    @Test public void afterCallOrUnknownModeRespectPreference() {
+        for (int mode : new int[]{AudioManager.MODE_NORMAL, -1, 999}) {
+            assertFalse(Perms.skipGuide(OVERLAY, false, true, mode));
+            assertTrue(Perms.skipGuide(OVERLAY, true, true, mode));
+        }
+        assertEquals("전화 통화", PermissionWatch.audioLabel(AudioManager.MODE_IN_CALL));
+        assertEquals("확인 불가", PermissionWatch.audioLabel(-1));
+    }
+
     @Test public void suppressOnlyOverlayWhenFullScreenAllowed() {
         for (PermissionCheck check : PermissionCheck.values()) {
-            assertFalse(Perms.skipGuide(check, false, true));
-            assertFalse(Perms.skipGuide(check, true, false));
-            assertEquals(check == OVERLAY, Perms.skipGuide(check, true, true));
+            assertFalse(Perms.skipGuide(check, false, true, AudioManager.MODE_NORMAL));
+            assertFalse(Perms.skipGuide(check, true, false, AudioManager.MODE_NORMAL));
+            assertEquals(check == OVERLAY, Perms.skipGuide(check, true, true, AudioManager.MODE_NORMAL));
         }
     }
 }

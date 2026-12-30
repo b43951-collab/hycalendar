@@ -779,14 +779,14 @@ public class MainActivity extends Activity {
         pc.addView(Ui.btn(this, th, Perms.allOk(this) ? "권한 확인 (모두 허용됨)" : "권한 설정 열기 (빠진 권한 있음)", !Perms.allOk(this), v -> Perms.show(this, th, null)));
         pc.addView(Ui.toggle(this, th, "다른 앱 위에 표시 안내 생략", PermissionWatch.quiet(this),
                 on -> PermissionWatch.setQuiet(this, on)));
-        pc.addView(Ui.text(this, "잠금 화면 알람 표시가 허용된 경우에만 이 권한의 자동 안내를 생략해요. 폰을 쓰는 중에는 알람 화면이 바로 뜨지 않을 수 있어요.", 13, th.sub, false));
+        pc.addView(Ui.text(this, "잠금 화면 알람 표시가 허용되면 통화·수신 중에는 자동 안내를 미뤄요. 이 스위치를 켜면 평소에도 생략해요. 권한이 꺼지면 사용 중 알람 화면이 바로 뜨지 않을 수 있어요.", 13, th.sub, false));
         box.addView(pc);
 
         box.addView(Ui.sectionTitle(this, th, "알람 진단"));
         LinearLayout dc = Ui.card(this, th);
         dc.addView(Ui.toggle(this, th, "권한 변경 기록 강화", PermissionWatch.enabled(this),
                 on -> PermissionWatch.setEnabled(this, on)));
-        dc.addView(Ui.text(this, "앱을 열 때, 알람이 울릴 때, 부팅 후와 약 15분마다 확인해요. 절전 중에는 늦어질 수 있어요. 끄면 기존 기록만 남아요.", 13, th.sub, false));
+        dc.addView(Ui.text(this, "앱을 열 때, 알람이 울릴 때, 부팅 후와 약 15분마다 확인해요. 오버레이 권한 변경 시 오디오 모드도 기록해요. 절전 중에는 점검이 늦어질 수 있어요. 끄면 기존 기록만 남아요.", 13, th.sub, false));
         dc.addView(Ui.btn(this, th, "알람 진단 보기", false, v -> DiagUi.show(this, th)));
         box.addView(dc);
 

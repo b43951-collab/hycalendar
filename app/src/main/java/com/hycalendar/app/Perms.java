@@ -82,7 +82,10 @@ final class Perms {
         l.add(f);
 
         o.why = "폰을 쓰는 중에도 알람 화면이 바로 떠요";
-        o.fix = () -> open(a, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg(a)), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg(a)));
+        o.fix = () -> {
+            PermissionWatch.noteSettingsTap(a);
+            open(a, new Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION, pkg(a)), new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, pkg(a)));
+        };
         l.add(o);
 
         Row b = new Row(a, PermissionCheck.BATTERY);
@@ -130,17 +133,19 @@ final class Perms {
         boolean fullAllowed = false;
         for (Row r : list) if (r.check == PermissionCheck.FULL) fullAllowed = r.ok;
         boolean quiet = PermissionWatch.quiet(a);
+        int audioMode = PermissionWatch.audioMode(a);
         for (Row r : list) {
             if (r.ok || !r.known) continue;
-            if (skipGuide(r.check, quiet, fullAllowed)) continue;
+            if (skipGuide(r.check, quiet, fullAllowed, audioMode)) continue;
             if (first || (r.essential && System.currentTimeMillis() >= nextAt())) return true;
         }
         return false;
     }
 
     // 자동 안내에서만 제외한다. 수동 점검과 알람 탭에는 실제 상태를 보여 준다.
-    static boolean skipGuide(PermissionCheck check, boolean quiet, boolean fullAllowed) {
-        return check == PermissionCheck.OVERLAY && quiet && fullAllowed;
+    static boolean skipGuide(PermissionCheck check, boolean quiet, boolean fullAllowed, int audioMode) {
+        return check == PermissionCheck.OVERLAY && fullAllowed
+                && (quiet || PermissionWatch.callAudio(audioMode));
     }
 
     /** 설정에서 돌아왔을 때 화면의 ✓/허용 표시를 다시 그린다. */
@@ -161,11 +166,19 @@ final class Perms {
         fill[0] = () -> {
             box.removeAllViews();
             box.addView(Ui.text(a, "권한 설정", 20, th.fg, true));
-            TextView ex = Ui.text(a, "알람이 꺼지지 않고 제때 울리려면 아래 권한을 모두 허용해 주세요. '허용'을 누르면 설정 화면이 열리고, 허용한 뒤 돌아오면 자동으로 표시가 바뀌어요.", 13, th.sub, false);
+            List<Row> current = rows(a);
+            String hint = "‘허용’을 누르면 설정 화면이 열려요. 돌아오면 권한 상태를 다시 확인해요.";
+            for (Row row : current) {
+                if (row.check == PermissionCheck.OVERLAY && row.known && !row.ok) {
+                    hint = "통화 중에는 ‘다른 앱 위에 표시’가 일시적으로 꺼질 수 있어요. 통화가 끝난 뒤에도 꺼져 있으면 확인해 주세요.";
+                    break;
+                }
+            }
+            TextView ex = Ui.text(a, hint, 13, th.sub, false);
             ex.setPadding(0, Ui.dp(6), 0, Ui.dp(12));
             box.addView(ex);
             boolean all = true;
-            for (Row r : rows(a)) {
+            for (Row r : current) {
                 if (!r.ok) all = false;
                 LinearLayout row = new LinearLayout(a);
                 row.setGravity(Gravity.CENTER_VERTICAL);
